@@ -65,9 +65,10 @@
 
       <!-- ================================================================
            SHOPIFY COLLECTION EMBED
-           Code from Shopify's Buy Button channel (Collection Buy Button).
-           To change the look, create a new button in Shopify and replace
-           the code inside the div below.
+           Code from Shopify's Buy Button channel (Collection Buy Button),
+           adjusted so in-stock coins are listed first. If you replace it
+           with new code from Shopify, ask to have the in-stock sorting
+           added back.
            New coins added to the Shopify collection appear here
            automatically — no website edits needed.
            ================================================================ -->
@@ -98,12 +99,11 @@
               domain: '1jnh9c-ig.myshopify.com',
               storefrontAccessToken: '1f175549d043d404518b486874dedbf8',
             });
+            var COLLECTION_ID = '290906734650';
+            var node = document.getElementById('collection-component-1795536098650');
+            var moneyFormat = '%24%7B%7Bamount%7D%7D';
             ShopifyBuy.UI.onReady(client).then(function (ui) {
-              ui.createComponent('collection', {
-                id: '290906734650',
-                node: document.getElementById('collection-component-1795536098650'),
-                moneyFormat: '%24%7B%7Bamount%7D%7D',
-                options: {
+              var options = {
           "product": {
             "styles": {
               "product": {
@@ -248,8 +248,26 @@
               "Roboto"
             ]
           }
-        },
-              });
+        };
+
+              // Show in-stock coins first, sold-out coins after them.
+              // Within each group, coins keep the order set in Shopify.
+              client.collection.fetchWithProducts('gid://shopify/Collection/' + COLLECTION_ID, { productsFirst: 250 })
+                .then(function (collection) {
+                  var products = (collection && collection.products) || [];
+                  if (!products.length) throw new Error('No products');
+                  var ids = products
+                    .map(function (p, i) { return { p: p, i: i }; })
+                    .sort(function (a, b) {
+                      return (Number(b.p.availableForSale) - Number(a.p.availableForSale)) || (a.i - b.i);
+                    })
+                    .map(function (x) { return String(x.p.id).split('/').pop(); });
+                  ui.createComponent('productSet', { id: ids, node: node, moneyFormat: moneyFormat, options: options });
+                })
+                .catch(function () {
+                  // If sorting fails for any reason, show the collection in Shopify's order as before.
+                  ui.createComponent('collection', { id: COLLECTION_ID, node: node, moneyFormat: moneyFormat, options: options });
+                });
             });
           }
         })();
